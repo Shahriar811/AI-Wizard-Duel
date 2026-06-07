@@ -1,0 +1,2479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="AI Wizard Duel - Immersive Hand Gesture Controlled Spell Casting Simulator powered by MediaPipe and p5.js. Cast Fireballs, Lightning, and Blizzard Ultimates in real-time.">
+  <title>AI WIZARD DUEL // Gesture Cast System</title>
+  
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+  
+  <!-- CDNs -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+  <style>
+    :root {
+      --bg-color: #020205;
+      --accent-cyan: #00f3ff;
+      --accent-magenta: #ff00c8;
+      --accent-purple: #9d00ff;
+      --accent-gold: #ffaa00;
+      --accent-blue: #0044ff;
+      --accent-red: #ff3300;
+      --glass-bg: rgba(6, 8, 20, 0.4);
+      --glass-border: rgba(0, 243, 255, 0.15);
+      --font-family: 'Outfit', sans-serif;
+      --mono-family: 'Share Tech Mono', monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    body {
+      background-color: var(--bg-color);
+      color: #ffffff;
+      font-family: var(--font-family);
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #canvas-container {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    /* Screen Flash Overlay */
+    #flash-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 2;
+      opacity: 0;
+      background: white;
+      transition: opacity 0.05s ease-out;
+    }
+
+    /* Cinematic Scanline/Grid filter overlay */
+    .scanlines {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.05) 50%),
+                  linear-gradient(90deg, rgba(255, 0, 0, 0.01), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.01));
+      background-size: 100% 4px, 4px 100%;
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    /* Introduction & Audio Trigger Overlay */
+    #intro-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(2, 2, 8, 0.9);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 20;
+      text-align: center;
+      padding: 40px;
+      transition: opacity 0.8s ease;
+    }
+
+    #intro-overlay.fade-out {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .title-glow {
+      font-size: 4rem;
+      font-weight: 900;
+      letter-spacing: 4px;
+      background: linear-gradient(135deg, var(--accent-cyan), var(--accent-magenta));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      text-shadow: 0 0 40px rgba(0, 243, 255, 0.3);
+      margin-bottom: 15px;
+      text-transform: uppercase;
+      font-family: var(--font-family);
+    }
+
+    .subtitle-glow {
+      font-family: var(--mono-family);
+      font-size: 1.1rem;
+      letter-spacing: 5px;
+      color: var(--accent-gold);
+      margin-bottom: 40px;
+      text-shadow: 0 0 10px rgba(255, 170, 0, 0.4);
+    }
+
+    .intro-steps {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+      max-width: 900px;
+      margin-bottom: 50px;
+    }
+
+    .intro-step-card {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      padding: 24px;
+      transition: all 0.3s ease;
+    }
+
+    .intro-step-card:hover {
+      border-color: var(--accent-cyan);
+      box-shadow: 0 0 15px rgba(0, 243, 255, 0.1);
+      transform: translateY(-5px);
+    }
+
+    .step-number {
+      font-size: 2rem;
+      font-weight: 800;
+      color: var(--accent-cyan);
+      margin-bottom: 10px;
+    }
+
+    .step-title {
+      font-size: 1.1rem;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+
+    .step-desc {
+      font-size: 0.85rem;
+      color: #a4b3c6;
+      line-height: 1.4;
+    }
+
+    .start-btn {
+      background: linear-gradient(135deg, var(--accent-magenta), var(--accent-purple));
+      border: none;
+      color: #fff;
+      font-family: var(--font-family);
+      font-size: 1.3rem;
+      font-weight: 800;
+      padding: 16px 48px;
+      border-radius: 50px;
+      cursor: pointer;
+      box-shadow: 0 0 30px rgba(255, 0, 200, 0.4);
+      transition: all 0.3s ease;
+      letter-spacing: 2px;
+    }
+
+    .start-btn:hover {
+      transform: scale(1.08);
+      box-shadow: 0 0 40px rgba(255, 0, 200, 0.7), 0 0 20px rgba(0, 243, 255, 0.5);
+    }
+
+    /* Floating Score / Combo HUD */
+    .hud-panel {
+      position: absolute;
+      z-index: 10;
+      background: var(--glass-bg);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--glass-border);
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+      transition: all 0.3s ease;
+    }
+
+    #scoreboard {
+      top: 25px;
+      left: 25px;
+      width: 280px;
+    }
+
+    #spell-guide {
+      bottom: 25px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 15px;
+      padding: 12px 25px;
+      border-radius: 50px;
+    }
+
+    #telemetry-hud {
+      top: 25px;
+      right: 25px;
+      width: 240px;
+    }
+
+    /* Scoreboard Texts */
+    .score-title {
+      font-size: 0.75rem;
+      color: #7b94ad;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      font-weight: 600;
+      margin-bottom: 2px;
+    }
+
+    .score-value {
+      font-family: var(--mono-family);
+      font-size: 2.2rem;
+      font-weight: 800;
+      color: var(--accent-cyan);
+      text-shadow: 0 0 10px rgba(0, 243, 255, 0.3);
+      margin-bottom: 8px;
+    }
+
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      padding-top: 8px;
+      font-size: 0.85rem;
+    }
+
+    .stat-label {
+      color: #94a3b8;
+    }
+
+    .stat-value {
+      font-weight: bold;
+    }
+
+    .stat-value.gold {
+      color: var(--accent-gold);
+    }
+    
+    .stat-value.magenta {
+      color: var(--accent-magenta);
+    }
+
+    /* Spell Guide Icons */
+    .spell-icon {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      padding: 8px 12px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.05);
+      background: rgba(255, 255, 255, 0.02);
+      min-width: 90px;
+      transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+
+    .spell-icon.active {
+      transform: translateY(-8px) scale(1.05);
+      background: rgba(0, 243, 255, 0.08);
+      border-color: var(--accent-cyan);
+      box-shadow: 0 0 15px rgba(0, 243, 255, 0.2);
+    }
+
+    .spell-icon.charging {
+      animation: icon-pulse 0.4s infinite alternate;
+      border-color: var(--accent-magenta);
+      background: rgba(255, 0, 200, 0.08);
+    }
+
+    @keyframes icon-pulse {
+      from { box-shadow: 0 0 5px rgba(255, 0, 200, 0.1); }
+      to { box-shadow: 0 0 20px rgba(255, 0, 200, 0.5); }
+    }
+
+    .spell-emoji {
+      font-size: 1.4rem;
+    }
+
+    .spell-name {
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      font-weight: 700;
+      color: #94a3b8;
+    }
+
+    .spell-icon.active .spell-name {
+      color: #ffffff;
+    }
+
+    /* Settings Control rows */
+    .setting-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      font-size: 0.8rem;
+    }
+
+    .btn-toggle {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: #94a3b8;
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 0.75rem;
+      cursor: pointer;
+      font-family: inherit;
+      transition: all 0.2s ease;
+    }
+
+    .btn-toggle.active {
+      background: rgba(0, 243, 255, 0.12);
+      border-color: var(--accent-cyan);
+      color: var(--accent-cyan);
+      box-shadow: 0 0 8px rgba(0, 243, 255, 0.2);
+    }
+
+    .btn-toggle:hover {
+      background: rgba(0, 243, 255, 0.2);
+      color: #ffffff;
+    }
+
+    /* Loading text */
+    #mp-loader {
+      font-family: var(--mono-family);
+      font-size: 0.85rem;
+      color: var(--accent-cyan);
+      margin-top: 15px;
+      animation: text-pulse 1.5s infinite ease-in-out;
+    }
+
+    @keyframes text-pulse {
+      0%, 100% { opacity: 0.5; }
+      50% { opacity: 1; }
+    }
+
+    /* Floating feedback score styling */
+    .score-feedback {
+      position: absolute;
+      pointer-events: none;
+      font-family: var(--mono-family);
+      font-weight: 900;
+      font-size: 2.2rem;
+      text-shadow: 0 0 15px rgba(0, 243, 255, 0.8);
+      z-index: 5;
+      animation: float-up-fade 1.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes float-up-fade {
+      0% {
+        transform: translate(-50%, -50%) scale(0.6);
+        opacity: 0;
+      }
+      15% {
+        transform: translate(-50%, -80%) scale(1.2);
+        opacity: 1;
+      }
+      100% {
+        transform: translate(-50%, -200%) scale(0.8);
+        opacity: 0;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Fullscreen WebGL/Canvas -->
+  <div id="canvas-container"></div>
+
+  <!-- Fullscreen Flash Overlay -->
+  <div id="flash-overlay"></div>
+
+  <!-- Scanlines visual styling -->
+  <div class="scanlines"></div>
+
+  <!-- Click/Touch to Start Overlay -->
+  <div id="intro-overlay">
+    <div class="title-glow">AI WIZARD DUEL</div>
+    <div class="subtitle-glow">Cyber-Magic Gesture Casting System</div>
+    
+    <div class="intro-steps">
+      <div class="intro-step-card">
+        <div class="step-number">01</div>
+        <div class="step-title">Allow Webcam Access</div>
+        <div class="step-desc">The application processes hand landmarks locally in your browser. No data leaves your machine.</div>
+      </div>
+      <div class="intro-step-card">
+        <div class="step-number">02</div>
+        <div class="step-title">Master the Gestures</div>
+        <div class="step-desc">
+          ✊ <strong>Fist</strong>: Fireball (Hold to charge, open fist to launch)<br>
+          ☝️ <strong>Point Index</strong>: Lightning Bolt (Continuous)<br>
+          🤘 <strong>Rock On</strong>: Ice Freeze Aura<br>
+          ✋ <strong>Open Palm</strong>: Magical Energy Shield<br>
+          🔄 <strong>Circular Sweep</strong>: Tornado Vortex<br>
+          👉 <strong>Thumb + Index</strong>: Glowing Energy Blade
+        </div>
+      </div>
+      <div class="intro-step-card">
+        <div class="step-number">03</div>
+        <div class="step-title">Trigger Ultimates</div>
+        <div class="step-desc">Cast two spells simultaneously with both hands to unleash massive Inferno Cyclones or Blizzard Storms.</div>
+      </div>
+    </div>
+
+    <button class="start-btn" onclick="startWizardDuel()">IGNITE ARCANUM</button>
+    <div id="mp-loader">Preparing AI models, audio synthesizer & visual engines...</div>
+  </div>
+
+  <!-- HUD: Scoreboard -->
+  <div id="scoreboard" class="hud-panel">
+    <div class="score-title">Arcane Score</div>
+    <div id="score-val" class="score-value">000,000</div>
+    
+    <div class="stat-row">
+      <span class="stat-label">Wizard Rank</span>
+      <span id="rank-val" class="stat-value gold">APPRENTICE</span>
+    </div>
+    <div class="stat-row">
+      <span class="stat-label">Combo Chain</span>
+      <span id="combo-val" class="stat-value magenta">x0</span>
+    </div>
+    <div class="stat-row">
+      <span class="stat-label">Ultimates Cast</span>
+      <span id="ult-val" class="stat-value">0</span>
+    </div>
+  </div>
+
+  <!-- HUD: Spell Guide -->
+  <div id="spell-guide" class="hud-panel">
+    <div class="spell-icon" id="guide-fireball">
+      <span class="spell-emoji">✊</span>
+      <span class="spell-name">Fireball</span>
+    </div>
+    <div class="spell-icon" id="guide-lightning">
+      <span class="spell-emoji">☝️</span>
+      <span class="spell-name">Lightning</span>
+    </div>
+    <div class="spell-icon" id="guide-ice">
+      <span class="spell-emoji">🤘</span>
+      <span class="spell-name">Ice Freeze</span>
+    </div>
+    <div class="spell-icon" id="guide-shield">
+      <span class="spell-emoji">✋</span>
+      <span class="spell-name">Shield</span>
+    </div>
+    <div class="spell-icon" id="guide-tornado">
+      <span class="spell-emoji">🔄</span>
+      <span class="spell-name">Tornado</span>
+    </div>
+    <div class="spell-icon" id="guide-blade">
+      <span class="spell-emoji">👉</span>
+      <span class="spell-name">Blade</span>
+    </div>
+  </div>
+
+  <!-- HUD: Telemetry & Controls -->
+  <div id="telemetry-hud" class="hud-panel">
+    <div class="score-title">Telemetry & System</div>
+    
+    <div class="stat-row" style="margin-top: 5px; border: none; padding: 0;">
+      <span class="stat-label">System Performance</span>
+      <span id="fps-val" class="stat-value">00 FPS</span>
+    </div>
+    
+    <div class="stat-row" style="margin-top: 5px; border: none; padding: 0;">
+      <span class="stat-label">Active Hands</span>
+      <span id="hands-val" class="stat-value">0 / 2</span>
+    </div>
+
+    <div class="score-title" style="margin-top: 15px; margin-bottom: 5px;">Controls</div>
+    
+    <div class="setting-item">
+      <span>Webcam Feed</span>
+      <button id="ctrl-webcam" class="btn-toggle active" onclick="toggleWebcam()">ON</button>
+    </div>
+    <div class="setting-item">
+      <span>Sound Synthesizer</span>
+      <button id="ctrl-sound" class="btn-toggle active" onclick="toggleSound()">ON</button>
+    </div>
+    <div class="setting-item">
+      <span>Skeleton Overlay</span>
+      <button id="ctrl-skeleton" class="btn-toggle active" onclick="toggleSkeleton()">ON</button>
+    </div>
+    <div class="setting-item">
+      <span>Target Dummy</span>
+      <button id="ctrl-dummy" class="btn-toggle active" onclick="toggleDummy()">ON</button>
+    </div>
+  </div>
+
+  <!-- JavaScript Modules -->
+  <script>
+    // State Configurations
+    let showWebcam = true;
+    let enableSound = true;
+    let showSkeleton = true;
+    let enableDummy = true;
+
+    let score = 0;
+    let combo = 0;
+    let comboTimer = 0;
+    let ultimateCount = 0;
+
+    let video;
+    let handsTracker;
+    let modelLoaded = false;
+    let isProcessing = false;
+
+    // Smoothed Hand Coordinates
+    let leftHand = {
+      points: Array(21).fill(null).map(() => ({ x: 0.5, y: 0.5, z: 0 })),
+      rawPoints: null,
+      active: false,
+      opacity: 0,
+      gesture: 'none',
+      charge: 0,
+      history: []
+    };
+    let rightHand = {
+      points: Array(21).fill(null).map(() => ({ x: 0.5, y: 0.5, z: 0 })),
+      rawPoints: null,
+      active: false,
+      opacity: 0,
+      gesture: 'none',
+      charge: 0,
+      history: []
+    };
+
+    const fingerTips = [4, 8, 12, 16, 20];
+    const skeletonConnections = [
+      [0, 1], [1, 2], [2, 3], [3, 4],       // Thumb
+      [0, 5], [5, 6], [6, 7], [7, 8],       // Index
+      [5, 9], [9, 10], [10, 11], [11, 12],  // Middle
+      [9, 13], [13, 14], [14, 15], [15, 16],// Ring
+      [13, 17], [17, 18], [18, 19], [19, 20],// Pinky
+      [0, 17]                               // Palm
+    ];
+
+    // Spells & Screen Shake
+    let fireballs = [];
+    let particlePool = [];
+    const MAX_PARTICLES = 1000;
+    let glowSprites = {};
+
+    let screenShake = 0;
+    let screenFlash = 0;
+    let screenFlashColor = [255, 255, 255];
+    let iceOverlayAlpha = 0;
+
+    // Ultimate spell modes
+    let activeUltimate = 'none'; // 'inferno', 'blizzard', 'thunderstorm', 'none'
+    let ultimateTimer = 0;
+
+    // Web Audio Synthesizer Engine
+    class WizardAudioSynth {
+      constructor() {
+        this.ctx = null;
+        this.masterGain = null;
+        this.chargeOscs = {};
+        this.shieldOscs = {};
+        this.humOscs = {};
+        this.lightningNode = null;
+        this.lightningGain = null;
+      }
+
+      init() {
+        if (this.ctx) return;
+        this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+        this.masterGain = this.ctx.createGain();
+        this.masterGain.gain.value = 0.5;
+        this.masterGain.connect(this.ctx.destination);
+        
+        // Start a subtle ambient background crackle / hum
+        this.startAmbientHum();
+      }
+
+      startAmbientHum() {
+        if (!enableSound) return;
+        try {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(50, this.ctx.currentTime); // Low 50Hz hum
+          gain.gain.setValueAtTime(0.02, this.ctx.currentTime);
+          osc.connect(gain);
+          gain.connect(this.masterGain);
+          osc.start();
+          this.humOscs['ambient'] = { osc, gain };
+        } catch(e) { console.error(e); }
+      }
+
+      // Procedural White Noise Buffer
+      createNoiseBuffer() {
+        const bufferSize = this.ctx.sampleRate * 2.5; // 2.5 seconds
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = Math.random() * 2 - 1;
+        }
+        return buffer;
+      }
+
+      // 1. Play charging synth (Pitch ramps up, tremolo increases)
+      updateChargeSound(handId, charge, isActive) {
+        if (!enableSound || !this.ctx) return;
+        
+        if (isActive && charge > 0) {
+          if (!this.chargeOscs[handId]) {
+            const osc = this.ctx.createOscillator();
+            const oscHarmonic = this.ctx.createOscillator();
+            const gainNode = this.ctx.createGain();
+            const filter = this.ctx.createBiquadFilter();
+
+            osc.type = 'sawtooth';
+            oscHarmonic.type = 'triangle';
+            filter.type = 'lowpass';
+
+            osc.connect(filter);
+            oscHarmonic.connect(filter);
+            filter.connect(gainNode);
+            gainNode.connect(this.masterGain);
+
+            osc.start();
+            oscHarmonic.start();
+            this.chargeOscs[handId] = { osc, oscHarmonic, gainNode, filter };
+          }
+
+          const now = this.ctx.currentTime;
+          const detail = this.chargeOscs[handId];
+          
+          // Ramp frequency up based on charge
+          const baseFreq = 110 + charge * 440; // A2 to A4
+          detail.osc.frequency.setTargetAtTime(baseFreq, now, 0.05);
+          detail.oscHarmonic.frequency.setTargetAtTime(baseFreq * 1.5, now, 0.05); // Fifth interval
+          
+          // Sweeping filter
+          detail.filter.frequency.setTargetAtTime(150 + charge * 1800, now, 0.05);
+          
+          // Tremolo effect using LFO modulation or simple math
+          const volume = 0.02 + charge * 0.12;
+          detail.gainNode.gain.setTargetAtTime(volume, now, 0.05);
+        } else {
+          this.stopChargeSound(handId);
+        }
+      }
+
+      stopChargeSound(handId) {
+        if (this.chargeOscs[handId]) {
+          try {
+            const now = this.ctx.currentTime;
+            const node = this.chargeOscs[handId];
+            node.gainNode.gain.setTargetAtTime(0, now, 0.08);
+            setTimeout(() => {
+              node.osc.stop();
+              node.oscHarmonic.stop();
+            }, 100);
+          } catch(e) {}
+          delete this.chargeOscs[handId];
+        }
+      }
+
+      // 2. Fireball Swoosh & Explosion
+      playFireballLaunch() {
+        if (!enableSound || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = this.createNoiseBuffer();
+        
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(1200, now);
+        filter.frequency.exponentialRampToValueAtTime(150, now + 0.35);
+
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.2, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.masterGain);
+        noise.start();
+      }
+
+      playExplosion(intensity = 1.0) {
+        if (!enableSound || !this.ctx) return;
+        const now = this.ctx.currentTime;
+
+        // Noise Boom
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = this.createNoiseBuffer();
+        
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.Q.value = 8;
+        filter.frequency.setValueAtTime(800 * intensity, now);
+        filter.frequency.exponentialRampToValueAtTime(30, now + 1.2 * intensity);
+
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.55 * intensity, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 1.5 * intensity);
+
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.masterGain);
+        noise.start();
+
+        // Sub Bass impact
+        const sub = this.ctx.createOscillator();
+        sub.type = 'sine';
+        sub.frequency.setValueAtTime(100, now);
+        sub.frequency.exponentialRampToValueAtTime(35, now + 0.4);
+        
+        const subGain = this.ctx.createGain();
+        subGain.gain.setValueAtTime(0.4, now);
+        subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+
+        sub.connect(subGain);
+        subGain.connect(this.masterGain);
+        sub.start();
+        sub.stop(now + 0.5);
+      }
+
+      // 3. Lightning Crackle
+      updateLightningSound(isActive) {
+        if (!enableSound || !this.ctx) return;
+        const now = this.ctx.currentTime;
+
+        if (isActive) {
+          if (!this.lightningNode) {
+            // High frequency crackling sawtooth
+            this.lightningNode = this.ctx.createOscillator();
+            this.lightningNode.type = 'sawtooth';
+            
+            this.lightningGain = this.ctx.createGain();
+            this.lightningGain.gain.setValueAtTime(0.08, now);
+            
+            const filter = this.ctx.createBiquadFilter();
+            filter.type = 'bandpass';
+            filter.frequency.value = 1500;
+            filter.Q.value = 3;
+
+            this.lightningNode.connect(filter);
+            filter.connect(this.lightningGain);
+            this.lightningGain.connect(this.masterGain);
+            this.lightningNode.start();
+          }
+          // Modulate pitch rapidly for static feel
+          this.lightningNode.frequency.setValueAtTime(70 + Math.random() * 250, now);
+          this.lightningGain.gain.setValueAtTime(0.05 + Math.random() * 0.08, now);
+        } else {
+          if (this.lightningNode) {
+            try {
+              this.lightningNode.stop();
+            } catch(e) {}
+            this.lightningNode = null;
+            this.lightningGain = null;
+          }
+        }
+      }
+
+      // 4. Ice Freeze Pluck
+      playIceFreeze() {
+        if (!enableSound || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        
+        // Dynamic multi-chime cascade
+        for (let i = 0; i < 3; i++) {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(880 + i * 440 + Math.random() * 50, now + i * 0.08);
+          osc.frequency.exponentialRampToValueAtTime(3000, now + i * 0.08 + 0.2); // Glass sweep
+          
+          gain.gain.setValueAtTime(0.06, now + i * 0.08);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.6);
+
+          osc.connect(gain);
+          gain.connect(this.masterGain);
+          osc.start(now + i * 0.08);
+          osc.stop(now + i * 0.08 + 0.7);
+        }
+      }
+
+      // 5. Shield Resonant Pulsing Hum
+      updateShieldSound(handId, isActive) {
+        if (!enableSound || !this.ctx) return;
+        
+        if (isActive) {
+          if (!this.shieldOscs[handId]) {
+            const osc = this.ctx.createOscillator();
+            const lfo = this.ctx.createOscillator();
+            const lfoGain = this.ctx.createGain();
+            const gain = this.ctx.createGain();
+
+            osc.type = 'triangle';
+            osc.frequency.value = 90; // Low hum
+
+            lfo.frequency.value = 6; // LFO modulation
+            lfoGain.gain.value = 15;
+
+            lfo.connect(lfoGain);
+            lfoGain.connect(osc.frequency);
+            osc.connect(gain);
+            gain.connect(this.masterGain);
+
+            osc.start();
+            lfo.start();
+            
+            gain.gain.setValueAtTime(0, this.ctx.currentTime);
+            gain.gain.linearRampToValueAtTime(0.12, this.ctx.currentTime + 0.15); // fade in
+
+            this.shieldOscs[handId] = { osc, lfo, gain };
+          }
+        } else {
+          if (this.shieldOscs[handId]) {
+            const now = this.ctx.currentTime;
+            const node = this.shieldOscs[handId];
+            try {
+              node.gain.gain.setTargetAtTime(0, now, 0.08);
+              setTimeout(() => {
+                node.osc.stop();
+                node.lfo.stop();
+              }, 120);
+            } catch(e) {}
+            delete this.shieldOscs[handId];
+          }
+        }
+      }
+
+      // 6. Tornado Vortex howling sound
+      updateTornadoSound(handId, charge, isActive) {
+        if (!enableSound || !this.ctx) return;
+        const now = this.ctx.currentTime;
+
+        if (isActive) {
+          if (!this.chargeOscs[handId + '_wind']) {
+            const noise = this.ctx.createBufferSource();
+            noise.buffer = this.createNoiseBuffer();
+            noise.loop = true;
+
+            const filter = this.ctx.createBiquadFilter();
+            filter.type = 'bandpass';
+            filter.Q.value = 2.0;
+
+            const gain = this.ctx.createGain();
+            gain.gain.setValueAtTime(0, now);
+
+            noise.connect(filter);
+            filter.connect(gain);
+            gain.connect(this.masterGain);
+            noise.start();
+
+            this.chargeOscs[handId + '_wind'] = { source: noise, filter, gain };
+          }
+
+          const node = this.chargeOscs[handId + '_wind'];
+          // Wind howling oscillation
+          const angle = Date.now() * 0.003;
+          const centerFreq = 220 + Math.sin(angle) * 80 + charge * 300;
+          node.filter.frequency.setValueAtTime(centerFreq, now);
+          node.gain.gain.setTargetAtTime(0.04 + charge * 0.15, now, 0.1);
+        } else {
+          if (this.chargeOscs[handId + '_wind']) {
+            try {
+              const node = this.chargeOscs[handId + '_wind'];
+              node.gain.gain.setTargetAtTime(0, now, 0.15);
+              setTimeout(() => { node.source.stop(); }, 200);
+            } catch(e) {}
+            delete this.chargeOscs[handId + '_wind'];
+          }
+        }
+      }
+
+      // 7. Blade Swing Swoosh
+      playBladeSwing(speed) {
+        if (!enableSound || !this.ctx) return;
+        const now = this.ctx.currentTime;
+
+        const osc = this.ctx.createOscillator();
+        osc.type = 'sawtooth';
+        
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+
+        const gain = this.ctx.createGain();
+        
+        osc.frequency.setValueAtTime(450 * speed, now);
+        osc.frequency.exponentialRampToValueAtTime(100, now + 0.18);
+        filter.frequency.setValueAtTime(2000, now);
+        filter.frequency.exponentialRampToValueAtTime(300, now + 0.18);
+
+        gain.gain.setValueAtTime(0.08, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.masterGain);
+
+        osc.start();
+        osc.stop(now + 0.25);
+      }
+
+      // Ultimate Sound FX
+      playUltimateSound(type) {
+        if (!enableSound || !this.ctx) return;
+        const now = this.ctx.currentTime;
+
+        // Big screen boom
+        this.playExplosion(2.2);
+
+        // Sweeping sci-fi noise generator
+        const osc = this.ctx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(80, now);
+        osc.frequency.exponentialRampToValueAtTime(2000, now + 2.0);
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'peaking';
+        filter.Q.value = 5.0;
+        filter.frequency.setValueAtTime(150, now);
+        filter.frequency.exponentialRampToValueAtTime(4000, now + 2.0);
+
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 2.2);
+
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.masterGain);
+
+        osc.start();
+        osc.stop(now + 2.3);
+      }
+    }
+
+    const synth = new WizardAudioSynth();
+
+    // =========================================================================
+    // Dynamic Training Dummy Class
+    // =========================================================================
+    class TargetDummy {
+      constructor() {
+        this.x = width * 0.72;
+        this.targetY = height * 0.5;
+        this.y = this.targetY;
+        this.vx = 0;
+        this.vy = 0;
+        this.r = 60;
+        this.health = 100;
+        this.shield = 100;
+        this.maxHealth = 100;
+        this.maxShield = 100;
+        
+        this.pulseAngle = 0;
+        this.shieldRechargeTimer = 0;
+        this.isDead = false;
+        this.respawnTimer = 0;
+        
+        // Visual particles
+        this.hitVisualTimer = 0;
+      }
+
+      update() {
+        if (this.isDead) {
+          this.respawnTimer -= deltaTime;
+          if (this.respawnTimer <= 0) {
+            this.health = this.maxHealth;
+            this.shield = this.maxShield;
+            this.isDead = false;
+            // Spawn portal respawn sparks
+            spawnPortalSparks(this.x, this.targetY);
+          }
+          return;
+        }
+
+        // Float motion
+        this.pulseAngle += 0.04;
+        let floatY = this.targetY + Math.sin(this.pulseAngle) * 25;
+        
+        // Physics logic (spring inertia returning to origin position)
+        let ax = (width * 0.72 - this.x) * 0.08;
+        let ay = (floatY - this.y) * 0.08;
+        this.vx += ax;
+        this.vy += ay;
+        this.vx *= 0.82;
+        this.vy *= 0.82;
+        this.x += this.vx;
+        this.y += this.vy;
+
+        // Shield recharge check
+        if (this.shieldRechargeTimer > 0) {
+          this.shieldRechargeTimer -= deltaTime;
+        } else if (this.shield < this.maxShield) {
+          this.shield = Math.min(this.maxShield, this.shield + 0.15);
+        }
+
+        if (this.hitVisualTimer > 0) this.hitVisualTimer -= deltaTime;
+      }
+
+      hit(damage, pointX, pointY, type) {
+        if (this.isDead) return;
+
+        // Apply physical impact impulse
+        let angle = Math.atan2(this.y - pointY, this.x - pointX);
+        let force = (type === 'fireball' ? 15 : type === 'blade' ? 10 : 3);
+        this.vx += Math.cos(angle) * force;
+        this.vy += Math.sin(angle) * force;
+
+        // Shield or Health damage absorption
+        let absorbed = 0;
+        let actualDmg = damage;
+        
+        if (this.shield > 0 && type !== 'blade') { // Blade ignores shield
+          let shDmg = Math.min(this.shield, damage);
+          this.shield -= shDmg;
+          absorbed = shDmg;
+          actualDmg -= shDmg;
+          // Spawn blue shield sparks
+          spawnShieldSparks(pointX, pointY);
+        }
+
+        if (actualDmg > 0) {
+          this.health = Math.max(0, this.health - actualDmg);
+          // Spawn body organic sparks
+          spawnRedBloodSparks(pointX, pointY);
+        }
+
+        this.shieldRechargeTimer = 2500; // Delay shield recharge by 2.5s
+        this.hitVisualTimer = 150; // Red hit highlight duration
+
+        // Scoring & Combos
+        let hitPoints = Math.round((absorbed * 5) + (actualDmg * 15));
+        combo += 1;
+        comboTimer = 2000; // Reset combo timer (2s)
+        
+        let multiplier = Math.floor(combo / 5) + 1;
+        let scoreGain = hitPoints * multiplier;
+        addScore(scoreGain, pointX, pointY);
+
+        if (this.health <= 0) {
+          this.isDead = true;
+          this.respawnTimer = 3000; // Respawn in 3s
+          this.explode();
+        }
+      }
+
+      explode() {
+        // Massive explosion at center
+        triggerScreenExplosion(this.x, this.y, 80, 'cyan');
+        triggerScreenExplosion(this.x, this.y, 80, 'magenta');
+        synth.playExplosion(1.8);
+        screenShake = 35;
+        
+        addScore(1500 * (Math.floor(combo / 5) + 1), this.x, this.y);
+      }
+
+      draw() {
+        if (!enableDummy || this.isDead) return;
+
+        push();
+        let ctx = drawingContext;
+
+        // Render base shadow
+        noStroke();
+        fill(0, 0, 5, 0.4);
+        ellipse(this.x, this.y + 90, 80, 15);
+
+        // Core glow highlight
+        ctx.shadowBlur = this.hitVisualTimer > 0 ? 25 : 15;
+        ctx.shadowColor = this.hitVisualTimer > 0 ? 'rgba(255,0,0,0.8)' : 'rgba(0,243,255,0.4)';
+        
+        // Core Body
+        if (this.hitVisualTimer > 0) {
+          fill(0, 100, 50); // Red
+        } else {
+          fill(280, 80, 20); // Deep violet core
+        }
+        stroke(180, 100, 50); // Cyan rim
+        strokeWeight(3);
+        ellipse(this.x, this.y, this.r * 2);
+
+        // Outer Rotating Runes
+        noFill();
+        stroke(280, 100, 60, 0.45);
+        strokeWeight(1.5);
+        push();
+        translate(this.x, this.y);
+        rotate(frameCount * 0.015);
+        ellipse(0, 0, this.r * 2.8);
+        
+        // Inner triangle
+        rotate(-frameCount * 0.03);
+        polygon(0, 0, this.r * 1.2, 3);
+        pop();
+
+        // 3D Metal ring orbiting
+        noFill();
+        stroke(45, 100, 60, 0.6); // Gold outer ring
+        strokeWeight(4);
+        push();
+        translate(this.x, this.y);
+        rotate(frameCount * 0.02);
+        scale(1, 0.3); // Ellipse squash to look like 3D ring
+        ellipse(0, 0, this.r * 3.4);
+        pop();
+
+        // Health / Shield Indicators above dummy
+        let uiY = this.y - this.r - 25;
+        // Shield Bar (cyan)
+        if (this.shield > 0) {
+          stroke(180, 100, 50, 0.25);
+          fill(0, 0, 5, 0.6);
+          rect(this.x - 50, uiY - 8, 100, 5, 3);
+          
+          noStroke();
+          fill(180, 100, 50);
+          rect(this.x - 50, uiY - 8, (this.shield / this.maxShield) * 100, 5, 3);
+        }
+
+        // Health Bar (red)
+        stroke(0, 100, 50, 0.25);
+        fill(0, 0, 5, 0.6);
+        rect(this.x - 50, uiY, 100, 7, 3);
+        
+        noStroke();
+        fill(0, 100, 50);
+        rect(this.x - 50, uiY, (this.health / this.maxHealth) * 100, 7, 3);
+
+        pop();
+      }
+    }
+
+    let dummyTarget;
+
+    // =========================================================================
+    // Floating Damage Text Class
+    // =========================================================================
+    class FloatingText {
+      constructor(val, x, y, isBig = false) {
+        this.val = val;
+        this.x = x + random(-30, 30);
+        this.y = y + random(-10, -30);
+        this.life = 1.0;
+        this.isBig = isBig;
+        this.vx = random(-1.5, 1.5);
+        this.vy = random(-3, -1.5);
+      }
+
+      update() {
+        this.x += this.vx;
+        this.y += this.vy;
+        this.vy += 0.08; // Gravity
+        this.life -= 0.02;
+      }
+
+      draw() {
+        push();
+        let size = this.isBig ? 32 : 18;
+        let c = this.isBig ? color(45, 100, 60, this.life) : color(180, 100, 60, this.life); // Gold vs Cyan
+        
+        textFont('Share Tech Mono');
+        textSize(size);
+        textStyle(BOLD);
+        textAlign(CENTER, CENTER);
+        
+        // Drop shadow
+        fill(0, 0, 0, this.life * 0.8);
+        text(this.val, this.x + 2, this.y + 2);
+        
+        fill(c);
+        text(this.val, this.x, this.y);
+        pop();
+      }
+    }
+
+    let floatingTexts = [];
+
+    // =========================================================================
+    // Reusable Particle Class & Object Pooling
+    // =========================================================================
+    class Particle {
+      constructor() {
+        this.active = false;
+        this.x = 0;
+        this.y = 0;
+        this.vx = 0;
+        this.vy = 0;
+        this.life = 0;
+        this.maxLife = 0;
+        this.size = 0;
+        this.colorKey = 'cyan';
+        this.type = 'spark'; // 'fire', 'smoke', 'spark', 'ice', 'lightning', 'wind', 'blade'
+        this.drag = 0.98;
+        this.gravity = 0;
+      }
+
+      init(x, y, vx, vy, size, maxLife, colorKey, type = 'spark') {
+        this.x = x;
+        this.y = y;
+        this.vx = vx;
+        this.vy = vy;
+        this.size = size;
+        this.life = 1.0;
+        this.maxLife = maxLife;
+        this.colorKey = colorKey;
+        this.type = type;
+        this.active = true;
+        
+        // Define physics per particle type
+        this.drag = 0.96;
+        this.gravity = 0;
+
+        if (type === 'fire') {
+          this.drag = 0.95;
+          this.gravity = -0.08; // Float upwards
+        } else if (type === 'smoke') {
+          this.drag = 0.97;
+          this.gravity = -0.03;
+        } else if (type === 'ice') {
+          this.drag = 0.98;
+          this.gravity = 0.05; // Fall downwards
+        } else if (type === 'wind') {
+          this.drag = 0.92;
+        }
+      }
+
+      update() {
+        if (!this.active) return;
+        
+        this.x += this.vx;
+        this.y += this.vy;
+        
+        this.vx *= this.drag;
+        this.vy *= this.drag;
+        
+        this.vy += this.gravity;
+        this.life -= (1.0 / this.maxLife);
+
+        if (this.life <= 0) {
+          this.active = false;
+        }
+      }
+
+      draw() {
+        if (!this.active) return;
+        
+        push();
+        // Scale transparency based on life
+        drawingContext.globalAlpha = this.life;
+        
+        let sprite = glowSprites[this.colorKey];
+        if (sprite) {
+          let dynamicSize = this.size * (this.type === 'smoke' ? (2.0 - this.life) : this.life);
+          image(sprite, this.x - dynamicSize/2, this.y - dynamicSize/2, dynamicSize, dynamicSize);
+        } else {
+          // Fallback circle drawing
+          noStroke();
+          fill(180, 100, 60);
+          ellipse(this.x, this.y, this.size);
+        }
+        pop();
+      }
+    }
+
+    // Initialize Particle Pool
+    function initParticlePool() {
+      for (let i = 0; i < MAX_PARTICLES; i++) {
+        particlePool.push(new Particle());
+      }
+    }
+
+    function spawnParticle(x, y, vx, vy, size, life, colorKey, type) {
+      // Find first inactive particle
+      for (let p of particlePool) {
+        if (!p.active) {
+          p.init(x, y, vx, vy, size, life, colorKey, type);
+          return;
+        }
+      }
+    }
+
+    // Custom helper to generate glowing sprites on offscreen graphics (performance boost)
+    function createGlowSprites() {
+      const colors = {
+        cyan: [180, 100, 50],
+        magenta: [300, 100, 50],
+        orange: [25, 100, 50],
+        white: [0, 0, 100],
+        purple: [280, 100, 50],
+        gold: [45, 100, 50],
+        red: [0, 100, 50]
+      };
+      
+      for (let key in colors) {
+        let pg = createGraphics(32, 32);
+        pg.pixelDensity(1);
+        pg.colorMode(HSL, 360, 100, 100);
+        pg.background(0, 0, 0, 0);
+        
+        let ctx = pg.drawingContext;
+        let grad = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
+        let c = colors[key];
+        
+        grad.addColorStop(0, `hsla(${c[0]}, ${c[1]}%, ${c[2]}%, 1.0)`);
+        grad.addColorStop(0.3, `hsla(${c[0]}, ${c[1]}%, ${c[2]}%, 0.35)`);
+        grad.addColorStop(1.0, `hsla(${c[0]}, ${c[1]}%, ${c[2]}%, 0.0)`);
+        
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(16, 16, 16, 0, TWO_PI);
+        ctx.fill();
+        
+        glowSprites[key] = pg;
+      }
+    }
+
+    // =========================================================================
+    // Launched Fireball Class
+    // =========================================================================
+    class FireballProjectile {
+      constructor(x, y, vx, vy, chargeValue) {
+        this.x = x;
+        this.y = y;
+        this.vx = vx;
+        this.vy = vy;
+        this.charge = chargeValue;
+        this.r = 15 + chargeValue * 35;
+        this.life = 1.0;
+        this.active = true;
+      }
+
+      update() {
+        this.x += this.vx;
+        this.y += this.vy;
+        
+        // Spawn fire/smoke trail particles
+        for (let i = 0; i < 3; i++) {
+          let ox = random(-this.r * 0.4, this.r * 0.4);
+          let oy = random(-this.r * 0.4, this.r * 0.4);
+          spawnParticle(
+            this.x + ox, this.y + oy, 
+            random(-1.5, 1.5) - this.vx * 0.2, 
+            random(-1.5, 1.5) - this.vy * 0.2, 
+            random(10, 25) * this.charge, 
+            random(15, 30), 
+            'orange', 'fire'
+          );
+        }
+
+        // Target hit detection
+        if (enableDummy && !dummyTarget.isDead) {
+          let d = dist(this.x, this.y, dummyTarget.x, dummyTarget.y);
+          if (d < this.r + dummyTarget.r) {
+            dummyTarget.hit(25 * this.charge, this.x, this.y, 'fireball');
+            this.explode();
+            return;
+          }
+        }
+
+        // Screen boundary check
+        if (this.x < -100 || this.x > width + 100 || this.y < -100 || this.y > height + 100) {
+          this.active = false;
+        }
+      }
+
+      explode() {
+        this.active = false;
+        triggerScreenExplosion(this.x, this.y, 40 * this.charge, 'orange');
+        synth.playExplosion(this.charge);
+        screenShake = 18 * this.charge;
+      }
+
+      draw() {
+        push();
+        let ctx = drawingContext;
+        ctx.shadowBlur = 30;
+        ctx.shadowColor = 'rgba(255, 60, 0, 0.8)';
+        
+        let grad = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.r);
+        grad.addColorStop(0, '#ffffff');
+        grad.addColorStop(0.2, '#ffa200');
+        grad.addColorStop(0.7, '#ff3300');
+        grad.addColorStop(1.0, 'rgba(255, 50, 0, 0)');
+
+        ctx.fillStyle = grad;
+        noStroke();
+        ellipse(this.x, this.y, this.r * 2);
+        pop();
+      }
+    }
+
+    // =========================================================================
+    // p5.js Sketch Loop Setup
+    // =========================================================================
+    function setup() {
+      const canvas = createCanvas(windowWidth, windowHeight);
+      canvas.parent('canvas-container');
+      
+      colorMode(HSL, 360, 100, 100, 1.0);
+      
+      // Initialize webcam element
+      video = createCapture(VIDEO);
+      video.size(640, 480);
+      video.hide();
+
+      // Setup sprites and object pool
+      createGlowSprites();
+      initParticlePool();
+      
+      dummyTarget = new TargetDummy();
+
+      // Initialize hands ML model
+      initMediaPipe();
+    }
+
+    function windowResized() {
+      resizeCanvas(windowWidth, windowHeight);
+      if (dummyTarget) {
+        dummyTarget.x = width * 0.72;
+        dummyTarget.targetY = height * 0.5;
+      }
+    }
+
+    function draw() {
+      // 1. Post-process Screen Shake
+      push();
+      if (screenShake > 0.1) {
+        let dx = random(-screenShake, screenShake);
+        let dy = random(-screenShake, screenShake);
+        translate(dx, dy);
+        screenShake *= 0.9; // Decay
+      }
+
+      // 2. Render Mirrored Background (Webcam or deep radial gradient)
+      if (showWebcam && video.elt.readyState >= 2) {
+        push();
+        // Mirror horizontally
+        translate(width, 0);
+        scale(-1, 1);
+        
+        let videoAspect = video.width / video.height;
+        let canvasAspect = width / height;
+        let w, h, x, y;
+        if (videoAspect > canvasAspect) {
+          h = height;
+          w = height * videoAspect;
+        } else {
+          w = width;
+          h = width / videoAspect;
+        }
+        x = (width - w) / 2;
+        y = (height - h) / 2;
+
+        // Light digital scanline filter tint for clearer webcam visibility
+        tint(220, 15, 80); // Lighter HSL theme
+        image(video, x, y, w, h);
+        noTint();
+        pop();
+      } else {
+        drawMidnightGradient();
+      }
+
+      // 3. Draw ambient magical smoke/dust particles
+      drawAmbientSparks();
+
+      // 4. Update and Draw Target Dummy
+      dummyTarget.update();
+      dummyTarget.draw();
+
+      // 5. Interpolate & Draw hand coordinates
+      updateHandSmoothing();
+      if (showSkeleton) {
+        if (leftHand.opacity > 0.02) drawHandSkeleton(leftHand);
+        if (rightHand.opacity > 0.02) drawHandSkeleton(rightHand);
+      }
+
+      // 6. Main gesture processing & spell launch engine
+      processSpellcasting();
+
+      // 7. Update and Draw active fireballs
+      for (let i = fireballs.length - 1; i >= 0; i--) {
+        fireballs[i].update();
+        if (fireballs[i].active) {
+          fireballs[i].draw();
+        } else {
+          fireballs.splice(i, 1);
+        }
+      }
+
+      // 8. Update and Draw particle engine pool
+      drawingContext.globalCompositeOperation = 'lighter';
+      for (let p of particlePool) {
+        if (p.active) {
+          p.update();
+          p.draw();
+        }
+      }
+      drawingContext.globalCompositeOperation = 'source-over';
+
+      // 9. Process floating feedback score text
+      for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        floatingTexts[i].update();
+        floatingTexts[i].draw();
+        if (floatingTexts[i].life <= 0) {
+          floatingTexts.splice(i, 1);
+        }
+      }
+
+      // 10. Ultimate Fullscreen Storm Animation
+      processUltimateAnimation();
+
+      pop(); // End of screen shake translate
+
+      // 11. Draw frozen ice overlay on screen
+      if (iceOverlayAlpha > 0.01) {
+        drawFrozenScreenOverlay();
+        iceOverlayAlpha -= 0.005;
+      }
+
+      // Update Telemetry & UI
+      updateUI();
+    }
+
+    // =========================================================================
+    // Core Hand Processing & Spellcasting Rules
+    // =========================================================================
+    function processSpellcasting() {
+      // Reset UI guide highlights
+      document.querySelectorAll('.spell-icon').forEach(el => {
+        el.className = 'spell-icon';
+      });
+
+      // Continuous synthesizer update tracking
+      let activeLightning = false;
+
+      // Handle Left Hand
+      if (leftHand.opacity > 0.2) {
+        processSingleHandSpell(leftHand, 'left');
+        if (leftHand.gesture === 'lightning') activeLightning = true;
+      } else {
+        synth.stopChargeSound('left');
+        synth.updateShieldSound('left', false);
+        synth.updateTornadoSound('left', 0, false);
+      }
+
+      // Handle Right Hand
+      if (rightHand.opacity > 0.2) {
+        processSingleHandSpell(rightHand, 'right');
+        if (rightHand.gesture === 'lightning') activeLightning = true;
+      } else {
+        synth.stopChargeSound('right');
+        synth.updateShieldSound('right', false);
+        synth.updateTornadoSound('right', 0, false);
+      }
+
+      // Update lightning synthesizer
+      synth.updateLightningSound(activeLightning);
+
+      // Ultimate spell check (if both hands active and gestures match a combo)
+      if (leftHand.opacity > 0.3 && rightHand.opacity > 0.3) {
+        let gL = leftHand.gesture;
+        let gR = rightHand.gesture;
+
+        if (activeUltimate === 'none') {
+          if ((gL === 'fireball' && gR === 'lightning') || (gL === 'lightning' && gR === 'fireball')) {
+            triggerUltimate('thunderstorm');
+          } else if ((gL === 'ice' && gR === 'tornado') || (gL === 'tornado' && gR === 'ice')) {
+            triggerUltimate('blizzard');
+          } else if ((gL === 'fireball' && gR === 'tornado') || (gL === 'tornado' && gR === 'fireball')) {
+            triggerUltimate('inferno');
+          }
+        }
+      }
+    }
+
+    function processSingleHandSpell(hand, handId) {
+      let g = hand.gesture;
+      if (g === 'none') {
+        hand.charge = 0;
+        synth.stopChargeSound(handId);
+        synth.updateShieldSound(handId, false);
+        synth.updateTornadoSound(handId, 0, false);
+        return;
+      }
+
+      // Highlight guide icons
+      const guideIcon = document.getElementById(`guide-${g === 'energy_blade' ? 'blade' : g === 'ice' ? 'ice' : g}`);
+      if (guideIcon) {
+        guideIcon.classList.add('active');
+        if (hand.charge > 0.1) guideIcon.classList.add('charging');
+      }
+
+      let palm = hand.points[9];
+      let pX = (1 - palm.x) * width;
+      let pY = palm.y * height;
+
+      // Spell charging logic
+      if (g === 'fireball' || g === 'ice' || g === 'tornado') {
+        hand.charge = Math.min(1.0, hand.charge + deltaTime * 0.0007); // ~1.5s to full
+        
+        // Dynamic Charge Sounds
+        if (g === 'tornado') {
+          synth.updateTornadoSound(handId, hand.charge, true);
+        } else {
+          synth.updateChargeSound(handId, hand.charge, true);
+        }
+
+        // Charge visual particles spiraling in
+        let ptColor = g === 'fireball' ? 'orange' : g === 'ice' ? 'cyan' : 'purple';
+        let speedMult = 1.0 + hand.charge * 2.0;
+        
+        for (let i = 0; i < 2; i++) {
+          let a = random(TWO_PI);
+          let dist = 60 * (1.1 - hand.charge) + random(-10, 10);
+          let sx = pX + Math.cos(a) * dist;
+          let sy = pY + Math.sin(a) * dist;
+          let vx = (pX - sx) * 0.1 * speedMult;
+          let vy = (pY - sy) * 0.1 * speedMult;
+          spawnParticle(sx, sy, vx, vy, random(6, 12), random(10, 20), ptColor, 'wind');
+        }
+
+        // Draw rotating magic circle (casting runes)
+        drawCastingRunes(pX, pY, 40 + hand.charge * 30, ptColor, hand.charge);
+
+        // Tornado action: continuously hit dummy if floating near it
+        if (g === 'tornado' && enableDummy && !dummyTarget.isDead) {
+          let d = dist(pX, pY, dummyTarget.x, dummyTarget.y);
+          if (d < 150 + hand.charge * 100) {
+            dummyTarget.hit(0.4 * hand.charge, pX, pY, 'tornado');
+            // Spawn swirling wind blast
+            spawnParticle(dummyTarget.x + random(-40,40), dummyTarget.y + random(-40,40), random(-2,2), random(-6,-3), random(8,16), 20, 'purple', 'wind');
+          }
+        }
+      } else {
+        hand.charge = 0;
+        synth.stopChargeSound(handId);
+        synth.updateTornadoSound(handId, 0, false);
+      }
+
+      // Immediate casting systems
+      if (g === 'shield') {
+        synth.updateShieldSound(handId, true);
+        drawShield(pX, pY, hand);
+      } else {
+        synth.updateShieldSound(handId, false);
+      }
+
+      if (g === 'lightning') {
+        let indexTip = hand.points[8];
+        let tX = (1 - indexTip.x) * width;
+        let tY = indexTip.y * height;
+        
+        let targetX = width * 0.5;
+        let targetY = height * 0.3;
+        
+        if (enableDummy && !dummyTarget.isDead) {
+          targetX = dummyTarget.x;
+          targetY = dummyTarget.y;
+          // Apply tick damage
+          dummyTarget.hit(0.8, targetX, targetY, 'lightning');
+        }
+
+        drawLightningBolt(tX, tY, targetX, targetY);
+      }
+
+      if (g === 'energy_blade') {
+        drawEnergyBlade(hand);
+      }
+    }
+
+    // =========================================================================
+    // Spell Cast Release triggers
+    // =========================================================================
+    function triggerSpellRelease(hand, lastGesture, handId) {
+      let palm = hand.points[9];
+      let pX = (1 - palm.x) * width;
+      let pY = palm.y * height;
+
+      if (lastGesture === 'fireball' && hand.charge > 0.15) {
+        // Calculate velocity of hand to throw fireball
+        let vx = 18; // base forward launch speed
+        let vy = 0;
+        
+        // If dummy target exists, throw towards it
+        if (enableDummy) {
+          let angle = Math.atan2(dummyTarget.y - pY, dummyTarget.x - pX);
+          vx = Math.cos(angle) * 22;
+          vy = Math.sin(angle) * 22;
+        } else {
+          // Defaults throw forward
+          if (handId === 'left') vx = 22;
+          else vx = -22;
+        }
+
+        fireballs.push(new FireballProjectile(pX, pY, vx, vy, hand.charge));
+        synth.playFireballLaunch();
+        
+        // Floating Cast Text
+        let label = hand.charge > 0.8 ? "CHARGED FIREBALL!" : "FIREBALL";
+        floatingTexts.push(new FloatingText(label, pX, pY - 30, hand.charge > 0.8));
+      }
+
+      if (lastGesture === 'ice' && hand.charge > 0.25) {
+        // Trigger frost burst
+        iceOverlayAlpha = Math.min(1.0, iceOverlayAlpha + hand.charge * 0.85);
+        screenShake = 12 * hand.charge;
+        synth.playIceFreeze();
+
+        // Hit dummy with big freeze
+        if (enableDummy && !dummyTarget.isDead) {
+          let d = dist(pX, pY, dummyTarget.x, dummyTarget.y);
+          if (d < 300 + hand.charge * 200) {
+            dummyTarget.hit(30 * hand.charge, dummyTarget.x, dummyTarget.y, 'ice');
+          }
+        }
+
+        // Spawn freezing particle cloud
+        for (let i = 0; i < 40; i++) {
+          let vx = random(-8, 8) * hand.charge;
+          let vy = random(-8, 8) * hand.charge;
+          spawnParticle(pX, pY, vx, vy, random(8, 20), random(30, 60), 'cyan', 'ice');
+        }
+
+        floatingTexts.push(new FloatingText("ICE BLAST", pX, pY - 30, true));
+      }
+
+      hand.charge = 0;
+      synth.stopChargeSound(handId);
+      synth.updateTornadoSound(handId, 0, false);
+    }
+
+    // =========================================================================
+    // Visual FX Renders
+    // =========================================================================
+    function drawCastingRunes(x, y, radius, colorKey, progress) {
+      push();
+      let ctx = drawingContext;
+      ctx.shadowBlur = 15;
+      
+      let c = colorKey === 'orange' ? 'rgba(255,100,0,0.6)' : colorKey === 'cyan' ? 'rgba(0,243,255,0.6)' : 'rgba(160,0,255,0.6)';
+      ctx.shadowColor = c;
+
+      translate(x, y);
+      rotate(frameCount * 0.02);
+
+      // Outer rune ring
+      noFill();
+      stroke(colorKey === 'orange' ? 25 : colorKey === 'cyan' ? 180 : 280, 100, 60, progress * 0.7);
+      strokeWeight(2);
+      ellipse(0, 0, radius * 2);
+
+      // Hexagram / Triangle arcane geometric structure
+      rotate(-frameCount * 0.04);
+      strokeWeight(1.2);
+      polygon(0, 0, radius * 0.9, 3);
+      polygon(0, 0, radius * 0.9, 6);
+
+      // Dotted outer boundary
+      ctx.setLineDash([4, 8]);
+      ellipse(0, 0, radius * 2.3);
+      ctx.setLineDash([]);
+      pop();
+    }
+
+    function polygon(x, y, radius, npoints) {
+      let angle = TWO_PI / npoints;
+      beginShape();
+      for (let a = 0; a < TWO_PI; a += angle) {
+        let sx = x + cos(a) * radius;
+        let sy = y + sin(a) * radius;
+        vertex(sx, sy);
+      }
+      endShape(CLOSE);
+    }
+
+    function drawShield(x, y, hand) {
+      push();
+      let ctx = drawingContext;
+      ctx.shadowBlur = 25;
+      ctx.shadowColor = 'rgba(0, 243, 255, 0.8)';
+
+      translate(x, y);
+      
+      // Pulse animation
+      let pulse = 1.0 + Math.sin(frameCount * 0.15) * 0.05;
+      let radius = 100 * pulse;
+
+      // Draw concentric barrier rings
+      noFill();
+      stroke(180, 100, 60, 0.85);
+      strokeWeight(3.5);
+      ellipse(0, 0, radius * 2);
+
+      // Inner magic runes
+      rotate(frameCount * 0.01);
+      strokeWeight(1.5);
+      stroke(180, 100, 60, 0.5);
+      ellipse(0, 0, radius * 1.7);
+      
+      rotate(-frameCount * 0.025);
+      polygon(0, 0, radius * 0.8, 8); // Octagon core
+
+      // Energy ripple visual sparks
+      if (random() < 0.3) {
+        let a = random(TWO_PI);
+        let sx = Math.cos(a) * radius;
+        let sy = Math.sin(a) * radius;
+        spawnParticle(x + sx, y + sy, sx * 0.02, sy * 0.02, random(5, 12), random(10, 20), 'cyan', 'spark');
+      }
+
+      // Check collision with projectile from target (if dummy shot back)
+      pop();
+    }
+
+    function drawLightningBolt(x1, y1, x2, y2) {
+      push();
+      let ctx = drawingContext;
+      ctx.shadowBlur = 20;
+      ctx.shadowColor = 'rgba(0, 150, 255, 0.9)';
+
+      stroke(190, 100, 75);
+      strokeWeight(random(3.5, 6.0));
+      noFill();
+      
+      // Compute recursive midpoint displacement
+      drawLightningSegment(x1, y1, x2, y2, 60);
+
+      // Spawn lightning sparks at endpoints
+      if (random() < 0.5) {
+        spawnParticle(x2, y2, random(-4, 4), random(-4, 4), random(6, 14), random(10, 25), 'cyan', 'spark');
+      }
+      pop();
+    }
+
+    function drawLightningSegment(x1, y1, x2, y2, displace) {
+      if (displace < 4) {
+        line(x1, y1, x2, y2);
+      } else {
+        let midX = (x1 + x2) / 2 + random(-displace, displace);
+        let midY = (y1 + y2) / 2 + random(-displace, displace);
+        drawLightningSegment(x1, y1, midX, midY, displace / 2);
+        drawLightningSegment(midX, midY, x2, y2, displace / 2);
+
+        // Branching bolt logic
+        if (random() < 0.035 && displace > 15) {
+          let bx = midX + random(-displace, displace) * 2;
+          let by = midY + random(-displace, displace) * 2;
+          drawLightningSegment(midX, midY, bx, by, displace / 2);
+        }
+      }
+    }
+
+    function drawEnergyBlade(hand) {
+      let indexTip = hand.points[8];
+      let wrist = hand.points[0];
+      
+      let tX = (1 - indexTip.x) * width;
+      let tY = indexTip.y * height;
+      let wX = (1 - wrist.x) * width;
+      let wY = wrist.y * height;
+
+      // Extrapolate direction from wrist to fingertip to draw sword blade
+      let angle = Math.atan2(tY - wY, tX - wX);
+      let bladeLen = 220;
+      let bX = tX + Math.cos(angle) * bladeLen;
+      let bY = tY + Math.sin(angle) * bladeLen;
+
+      push();
+      let ctx = drawingContext;
+      ctx.shadowBlur = 25;
+      ctx.shadowColor = 'rgba(0, 255, 240, 0.8)';
+      
+      // Draw neon blade core
+      stroke(180, 100, 90, 0.95);
+      strokeWeight(7);
+      line(tX, tY, bX, bY);
+
+      stroke(180, 100, 50, 0.45);
+      strokeWeight(15);
+      line(tX, tY, bX, bY);
+
+      // Sword hilt ring at fingertip
+      stroke(45, 100, 60); // Gold hilt
+      strokeWeight(3);
+      fill(0, 0, 5, 0.6);
+      ellipse(tX, tY, 30);
+
+      // Motion trail & swinging check
+      let lastTip = hand.history[hand.history.length - 2] || {x: tX, y: tY};
+      let speed = dist(tX, tY, lastTip.x, lastTip.y);
+      
+      if (speed > 18) {
+        // Trigger blade swing sweep sound
+        synth.playBladeSwing(speed / 20.0);
+        
+        // Spawn cyan slash sparks along the blade length
+        for (let step = 0; step < 8; step++) {
+          let ratio = step / 8.0;
+          let spX = lerp(tX, bX, ratio);
+          let spY = lerp(tY, bY, ratio);
+          spawnParticle(
+            spX, spY, 
+            random(-3, 3) + (tX - lastTip.x)*0.2, 
+            random(-3, 3) + (tY - lastTip.y)*0.2, 
+            random(6, 12), random(10, 20), 'cyan', 'blade'
+          );
+        }
+
+        // Sword blade hits target dummy
+        if (enableDummy && !dummyTarget.isDead) {
+          // Check intersection of line segment (tX,tY -> bX,bY) with dummy center circle
+          let d = distToSegment({x: dummyTarget.x, y: dummyTarget.y}, {x: tX, y: tY}, {x: bX, y: bY});
+          if (d < dummyTarget.r) {
+            dummyTarget.hit(1.2 * (speed / 10), dummyTarget.x, dummyTarget.y, 'blade');
+          }
+        }
+      }
+      pop();
+    }
+
+    // Geometry utility helper
+    function distToSegment(p, v, w) {
+      let l2 = distSq(v, w);
+      if (l2 == 0) return distSq(p, v);
+      let t = ((p.x - v.x) * (w.x - v.x) + (p.y - v.y) * (w.y - v.y)) / l2;
+      t = Math.max(0, Math.min(1, t));
+      return Math.sqrt(distSq(p, { x: v.x + t * (w.x - v.x), y: v.y + t * (w.y - v.y) }));
+    }
+    function distSq(v, w) { return (v.x - w.x) * (v.x - w.x) + (v.y - w.y) * (v.y - w.y); }
+
+    // =========================================================================
+    // Ultimate Spell Engine Setup
+    // =========================================================================
+    function triggerUltimate(type) {
+      activeUltimate = type;
+      ultimateTimer = 3000; // 3 seconds screen time
+      ultimateCount += 1;
+      
+      // Sound sweep and shake
+      synth.playUltimateSound(type);
+      screenShake = 45;
+      
+      let overlay = document.getElementById('flash-overlay');
+      overlay.style.backgroundColor = type === 'inferno' ? 'rgba(255, 60, 0, 0.85)' : type === 'blizzard' ? 'rgba(200, 240, 255, 0.85)' : 'rgba(120, 0, 255, 0.85)';
+      overlay.style.opacity = '1';
+      setTimeout(() => { overlay.style.opacity = '0'; }, 300);
+
+      // Hit dummy if active
+      if (enableDummy && !dummyTarget.isDead) {
+        dummyTarget.hit(60, dummyTarget.x, dummyTarget.y, 'ultimate');
+      }
+
+      // Combo reset bonus
+      combo += 10;
+      addScore(10000, width/2, height/2 - 100);
+      floatingTexts.push(new FloatingText(`${type.toUpperCase()} ULTIMATE!!!`, width/2, height/2, true));
+    }
+
+    function processUltimateAnimation() {
+      if (activeUltimate === 'none') return;
+
+      ultimateTimer -= deltaTime;
+      
+      if (activeUltimate === 'inferno') {
+        // Inferno cyclone: massive orange flame tornado filling screen
+        for (let i = 0; i < 8; i++) {
+          let radius = random(50, width * 0.45);
+          let a = random(TWO_PI) + frameCount * 0.05;
+          let sx = width/2 + Math.cos(a) * radius;
+          let sy = height + 50 - (i * height * 0.12) - random(0, 100);
+          let vx = -Math.sin(a) * 8;
+          let vy = random(-8, -2);
+          spawnParticle(sx, sy, vx, vy, random(20, 60), random(40, 80), 'orange', 'fire');
+        }
+        screenShake = Math.max(screenShake, 6);
+      } 
+      else if (activeUltimate === 'blizzard') {
+        // Blizzard Storm: freezing screen with spinning ice crystals
+        iceOverlayAlpha = Math.min(1.0, iceOverlayAlpha + 0.02);
+        for (let i = 0; i < 10; i++) {
+          let sx = random(width);
+          let sy = random(-50, height * 0.3);
+          let vx = random(-12, -6); // gale wind sweep left
+          let vy = random(4, 12);
+          spawnParticle(sx, sy, vx, vy, random(8, 22), random(40, 80), 'cyan', 'ice');
+        }
+      } 
+      else if (activeUltimate === 'thunderstorm') {
+        // Thunderstorm: bolts striking rapidly all over canvas
+        if (frameCount % 6 === 0) {
+          let sx = random(width);
+          let sy = 0;
+          let dx = random(width);
+          let dy = height;
+          drawLightningBolt(sx, sy, dx, dy);
+          screenShake = 15;
+          
+          let overlay = document.getElementById('flash-overlay');
+          overlay.style.backgroundColor = 'rgba(255, 255, 255, 0.45)';
+          overlay.style.opacity = '1';
+          setTimeout(() => { overlay.style.opacity = '0'; }, 50);
+        }
+      }
+
+      if (ultimateTimer <= 0) {
+        activeUltimate = 'none';
+      }
+    }
+
+    // =========================================================================
+    // Core Hand Rendering (Skeleton & Neon Joint Highlights)
+    // =========================================================================
+    function drawHandSkeleton(hand) {
+      push();
+      let ctx = drawingContext;
+      let opacity = hand.opacity;
+
+      // Glow parameters
+      ctx.shadowBlur = 10;
+      
+      // Color shifts based on spell charging
+      let jointHue = hand.gesture === 'fireball' ? 25 : hand.gesture === 'lightning' ? 190 : hand.gesture === 'ice' ? 180 : hand.gesture === 'shield' ? 185 : hand.gesture === 'tornado' ? 280 : 180;
+      ctx.shadowColor = `hsla(${jointHue}, 100%, 50%, ${opacity * 0.7})`;
+      stroke(jointHue, 100, 60, opacity * 0.6);
+      strokeWeight(3.5);
+
+      // Draw bone linkages
+      for (let connection of skeletonConnections) {
+        let p1 = hand.points[connection[0]];
+        let p2 = hand.points[connection[1]];
+        let x1 = (1 - p1.x) * width;
+        let y1 = p1.y * height;
+        let x2 = (1 - p2.x) * width;
+        let y2 = p2.y * height;
+        line(x1, y1, x2, y2);
+      }
+
+      // Draw glowing joint points
+      noStroke();
+      for (let i = 0; i < 21; i++) {
+        let pt = hand.points[i];
+        let x = (1 - pt.x) * width;
+        let y = pt.y * height;
+
+        if (fingerTips.includes(i)) {
+          // Tip emit sparks constantly
+          if (random() < 0.18) {
+            spawnParticle(x, y, random(-1.5, 1.5), random(-1.5, 1.5), random(5, 10), random(10, 20), hand.gesture !== 'none' ? (hand.gesture === 'fireball' ? 'orange' : 'cyan') : 'white', 'spark');
+          }
+          fill(jointHue, 100, 60, opacity);
+          ellipse(x, y, 13, 13);
+        } else {
+          fill(180, 100, 80, opacity * 0.8);
+          ellipse(x, y, 8, 8);
+        }
+      }
+      pop();
+    }
+
+    // =========================================================================
+    // Sparks Spawners
+    // =========================================================================
+    function spawnPortalSparks(x, y) {
+      for (let i = 0; i < 30; i++) {
+        let a = random(TWO_PI);
+        let speed = random(2, 6);
+        spawnParticle(x, y, Math.cos(a)*speed, Math.sin(a)*speed, random(8, 15), random(20, 40), 'cyan', 'spark');
+      }
+    }
+
+    function spawnShieldSparks(x, y) {
+      for (let i = 0; i < 15; i++) {
+        let a = random(TWO_PI);
+        let speed = random(1.5, 4);
+        spawnParticle(x, y, Math.cos(a)*speed, Math.sin(a)*speed, random(5, 10), random(15, 30), 'cyan', 'spark');
+      }
+    }
+
+    function spawnRedBloodSparks(x, y) {
+      for (let i = 0; i < 15; i++) {
+        let vx = random(-4, 4);
+        let vy = random(-4, 4);
+        spawnParticle(x, y, vx, vy, random(6, 12), random(15, 30), 'red', 'spark');
+      }
+    }
+
+    function triggerScreenExplosion(x, y, count, colorKey) {
+      for (let i = 0; i < count; i++) {
+        let a = random(TWO_PI);
+        let speed = random(3, 12);
+        spawnParticle(
+          x, y, 
+          Math.cos(a) * speed, Math.sin(a) * speed, 
+          random(10, 25), 
+          random(30, 60), 
+          colorKey, 'spark'
+        );
+      }
+    }
+
+    // Background graphics fallback
+    function drawMidnightGradient() {
+      let ctx = drawingContext;
+      let grad = ctx.createRadialGradient(width/2, height/2, 20, width/2, height/2, Math.max(width, height) * 0.8);
+      grad.addColorStop(0, '#060a1d');
+      grad.addColorStop(0.5, '#020309');
+      grad.addColorStop(1, '#010103');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, width, height);
+    }
+
+    // Fog & floating ambient dust
+    function drawAmbientSparks() {
+      if (frameCount % 6 === 0) {
+        spawnParticle(
+          random(width), height + 20, 
+          random(-0.5, 0.5), random(-1.5, -0.5), 
+          random(3, 8), 
+          random(100, 250), 
+          random(['cyan', 'purple', 'gold']), 'smoke'
+        );
+      }
+    }
+
+    function drawFrozenScreenOverlay() {
+      push();
+      noStroke();
+      // Frosty cyan-white borders
+      let ctx = drawingContext;
+      let grad = ctx.createRadialGradient(width/2, height/2, width * 0.3, width/2, height/2, width * 0.75);
+      grad.addColorStop(0, 'rgba(200, 240, 255, 0)');
+      grad.addColorStop(0.75, `rgba(180, 240, 255, ${iceOverlayAlpha * 0.4})`);
+      grad.addColorStop(1.0, `rgba(220, 250, 255, ${iceOverlayAlpha * 0.85})`);
+      
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, width, height);
+      pop();
+    }
+
+    // =========================================================================
+    // ML Landmark Smoothing Bridge
+    // =========================================================================
+    function updateHandSmoothing() {
+      const lerpFactor = 0.25; // Smoothing response factor
+      
+      // Smooth Left Hand
+      if (leftHand.active && leftHand.rawPoints) {
+        leftHand.opacity = lerp(leftHand.opacity, 1.0, 0.15);
+        for (let i = 0; i < 21; i++) {
+          leftHand.points[i].x = lerp(leftHand.points[i].x, leftHand.rawPoints[i].x, lerpFactor);
+          leftHand.points[i].y = lerp(leftHand.points[i].y, leftHand.rawPoints[i].y, lerpFactor);
+          leftHand.points[i].z = lerp(leftHand.points[i].z, leftHand.rawPoints[i].z, lerpFactor);
+        }
+        // Classify Gesture
+        let oldGesture = leftHand.gesture;
+        leftHand.gesture = classifyGesture(leftHand);
+        if (oldGesture !== leftHand.gesture) {
+          triggerSpellRelease(leftHand, oldGesture, 'left');
+        }
+      } else {
+        leftHand.opacity = lerp(leftHand.opacity, 0.0, 0.08);
+        if (leftHand.gesture !== 'none') {
+          triggerSpellRelease(leftHand, leftHand.gesture, 'left');
+          leftHand.gesture = 'none';
+        }
+      }
+
+      // Smooth Right Hand
+      if (rightHand.active && rightHand.rawPoints) {
+        rightHand.opacity = lerp(rightHand.opacity, 1.0, 0.15);
+        for (let i = 0; i < 21; i++) {
+          rightHand.points[i].x = lerp(rightHand.points[i].x, rightHand.rawPoints[i].x, lerpFactor);
+          rightHand.points[i].y = lerp(rightHand.points[i].y, rightHand.rawPoints[i].y, lerpFactor);
+          rightHand.points[i].z = lerp(rightHand.points[i].z, rightHand.rawPoints[i].z, lerpFactor);
+        }
+        // Classify Gesture
+        let oldGesture = rightHand.gesture;
+        rightHand.gesture = classifyGesture(rightHand);
+        if (oldGesture !== rightHand.gesture) {
+          triggerSpellRelease(rightHand, oldGesture, 'right');
+        }
+      } else {
+        rightHand.opacity = lerp(rightHand.opacity, 0.0, 0.08);
+        if (rightHand.gesture !== 'none') {
+          triggerSpellRelease(rightHand, rightHand.gesture, 'right');
+          rightHand.gesture = 'none';
+        }
+      }
+    }
+
+    // =========================================================================
+    // Gesture Classifier Equations
+    // =========================================================================
+    function classifyGesture(hand) {
+      let pts = hand.points;
+      
+      // Normalized distances compared to joint nodes (prevents scale distortion)
+      let indexExtended = dist(pts[8].x, pts[8].y, pts[0].x, pts[0].y) > dist(pts[6].x, pts[6].y, pts[0].x, pts[0].y) * 1.15;
+      let middleExtended = dist(pts[12].x, pts[12].y, pts[0].x, pts[0].y) > dist(pts[10].x, pts[10].y, pts[0].x, pts[0].y) * 1.15;
+      let ringExtended = dist(pts[16].x, pts[16].y, pts[0].x, pts[0].y) > dist(pts[14].x, pts[14].y, pts[0].x, pts[0].y) * 1.15;
+      let pinkyExtended = dist(pts[20].x, pts[20].y, pts[0].x, pts[0].y) > dist(pts[18].x, pts[18].y, pts[0].x, pts[0].y) * 1.15;
+      
+      // Thumb check: distance from tip to base of pinky
+      let thumbExtended = dist(pts[4].x, pts[4].y, pts[17].x, pts[17].y) > dist(pts[2].x, pts[2].y, pts[17].x, pts[17].y) * 1.15;
+
+      // Track location history for circular rotation vortex (Tornado)
+      let sX = (1 - pts[9].x) * width;
+      let sY = pts[9].y * height;
+      hand.history.push({ x: sX, y: sY });
+      if (hand.history.length > 30) hand.history.shift();
+
+      if (detectCircularMotion(hand.history)) {
+        return 'tornado';
+      }
+
+      // Shield: Open Palm (all fingers spread out)
+      if (indexExtended && middleExtended && ringExtended && pinkyExtended) {
+        return 'shield';
+      }
+
+      // Ice Freeze: Rock On (index & pinky fingers)
+      if (indexExtended && !middleExtended && !ringExtended && pinkyExtended) {
+        return 'ice';
+      }
+
+      // Energy Blade: Thumb and Index extended (Sword)
+      if (indexExtended && thumbExtended && !middleExtended && !ringExtended && !pinkyExtended) {
+        return 'energy_blade';
+      }
+
+      // Lightning Bolt: Only Index finger
+      if (indexExtended && !middleExtended && !ringExtended && !pinkyExtended) {
+        return 'lightning';
+      }
+
+      // Fireball: Fist (all fingers closed)
+      if (!indexExtended && !middleExtended && !ringExtended && !pinkyExtended) {
+        return 'fireball';
+      }
+
+      return 'none';
+    }
+
+    function detectCircularMotion(history) {
+      if (history.length < 22) return false;
+      
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (let pt of history) {
+        if (pt.x < minX) minX = pt.x;
+        if (pt.x > maxX) maxX = pt.x;
+        if (pt.y < minY) minY = pt.y;
+        if (pt.y > maxY) maxY = pt.y;
+      }
+      
+      let w = maxX - minX;
+      let h = maxY - minY;
+      
+      // Bounding box size thresholds
+      if (w < 80 || h < 80) return false;
+      
+      let ratio = w / h;
+      if (ratio < 0.4 || ratio > 2.5) return false;
+
+      let cx = (minX + maxX) / 2;
+      let cy = (minY + maxY) / 2;
+
+      // Sum angular displacement around center to verify full circular loop
+      let angles = history.map(pt => Math.atan2(pt.y - cy, pt.x - cx));
+      let totalAngleChange = 0;
+      
+      for (let i = 1; i < angles.length; i++) {
+        let diff = angles[i] - angles[i-1];
+        while (diff < -Math.PI) diff += 2 * Math.PI;
+        while (diff > Math.PI) diff -= 2 * Math.PI;
+        totalAngleChange += diff;
+      }
+
+      return Math.abs(totalAngleChange) >= 1.5 * Math.PI;
+    }
+
+    // =========================================================================
+    // Score & Combo System
+    // =========================================================================
+    function addScore(amount, x, y) {
+      score += amount;
+      
+      // floating text animation
+      floatingTexts.push(new FloatingText(`+${amount.toLocaleString()}`, x, y, amount > 2000));
+    }
+
+    function updateUI() {
+      // Combo decay
+      if (comboTimer > 0) {
+        comboTimer -= deltaTime;
+        if (comboTimer <= 0) {
+          combo = 0;
+        }
+      }
+
+      // Format Score
+      let scoreText = score.toLocaleString('en-US', { minimumIntegerDigits: 6, useGrouping: true });
+      document.getElementById('score-val').innerText = scoreText;
+      
+      // Combo text
+      document.getElementById('combo-val').innerText = combo > 0 ? `x${combo}` : 'x0';
+      
+      // Rank text
+      let rank = "APPRENTICE";
+      if (score > 1000000) rank = "SORCERER SUPREME";
+      else if (score > 500000) rank = "ARCHMAGE";
+      else if (score > 200000) rank = "SORCERER";
+      else if (score > 50000) rank = "ADEPT";
+      document.getElementById('rank-val').innerText = rank;
+
+      // Telemetry
+      document.getElementById('fps-val').innerText = `${Math.round(frameRate())} FPS`;
+      let numHands = (leftHand.opacity > 0.15 ? 1 : 0) + (rightHand.opacity > 0.15 ? 1 : 0);
+      document.getElementById('hands-val').innerText = `${numHands} / 2`;
+      document.getElementById('ult-val').innerText = ultimateCount;
+    }
+
+    // =========================================================================
+    // MediaPipe Hands Initialization
+    // =========================================================================
+    function initMediaPipe() {
+      handsTracker = new Hands({
+        locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+      });
+
+      handsTracker.setOptions({
+        maxNumHands: 2,
+        modelComplexity: 1,
+        minDetectionConfidence: 0.6,
+        minTrackingConfidence: 0.6
+      });
+
+      handsTracker.onResults(onHandsResults);
+      
+      // Continuous camera process capture trigger
+      setInterval(checkHandsTracking, 33); // Run bridge inference roughly at 30 FPS
+    }
+
+    async function checkHandsTracking() {
+      if (isProcessing) return;
+      if (video && video.elt && video.elt.readyState >= 2) {
+        isProcessing = true;
+        try {
+          await handsTracker.send({ image: video.elt });
+        } catch (err) {
+          console.error("Tracking Error:", err);
+        }
+        isProcessing = false;
+      }
+    }
+
+    function onHandsResults(results) {
+      if (!modelLoaded) {
+        modelLoaded = true;
+        document.getElementById('mp-loader').innerText = "Neural networks loaded! Ignite the arcanum.";
+      }
+
+      let leftTarget = null;
+      let rightTarget = null;
+
+      if (results.multiHandLandmarks && results.multiHandedness) {
+        for (let i = 0; i < results.multiHandLandmarks.length; i++) {
+          let landmarks = results.multiHandLandmarks[i];
+          let handedness = results.multiHandedness[i].label; // 'Left' or 'Right'
+          
+          // Due to camera mirroring, anatomical hand structures are inverted
+          if (handedness === 'Left') {
+            leftTarget = landmarks;
+          } else {
+            rightTarget = landmarks;
+          }
+        }
+      }
+
+      leftHand.active = (leftTarget !== null);
+      rightHand.active = (rightTarget !== null);
+      
+      leftHand.rawPoints = leftTarget;
+      rightHand.rawPoints = rightTarget;
+    }
+
+    // =========================================================================
+    // Intro & Start Control Handlers
+    // =========================================================================
+    function startWizardDuel() {
+      synth.init();
+      document.getElementById('intro-overlay').classList.add('fade-out');
+    }
+
+    function toggleWebcam() {
+      const btn = document.getElementById('ctrl-webcam');
+      showWebcam = !showWebcam;
+      if (showWebcam) {
+        btn.classList.add('active');
+        btn.innerText = 'ON';
+      } else {
+        btn.classList.remove('active');
+        btn.innerText = 'OFF';
+      }
+    }
+
+    function toggleSound() {
+      const btn = document.getElementById('ctrl-sound');
+      enableSound = !enableSound;
+      if (enableSound) {
+        btn.classList.add('active');
+        btn.innerText = 'ON';
+        synth.init();
+      } else {
+        btn.classList.remove('active');
+        btn.innerText = 'OFF';
+      }
+    }
+
+    function toggleSkeleton() {
+      const btn = document.getElementById('ctrl-skeleton');
+      showSkeleton = !showSkeleton;
+      if (showSkeleton) {
+        btn.classList.add('active');
+        btn.innerText = 'ON';
+      } else {
+        btn.classList.remove('active');
+        btn.innerText = 'OFF';
+      }
+    }
+
+    function toggleDummy() {
+      const btn = document.getElementById('ctrl-dummy');
+      enableDummy = !enableDummy;
+      if (enableDummy) {
+        btn.classList.add('active');
+        btn.innerText = 'ON';
+      } else {
+        btn.classList.remove('active');
+        btn.innerText = 'OFF';
+      }
+    }
+  </script>
+</body>
+</html>
